@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /carteiraFonte/atual {
+      allow get: if request.auth != null
+        && request.auth.token.carteira == true;
+
+      allow create, update: if request.auth != null
+        && request.auth.token.carteira == true
+        && request.auth.token.carteiraAdmin == true
+        && request.resource.data.keys().hasOnly(['name', 'files', 'version', 'updated'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 255
+        && request.resource.data.files is list
+        && request.resource.data.files.size() > 0
+        && request.resource.data.files.size() <= 500
+        && request.resource.data.version is string
+        && request.resource.data.updated == request.time;
+    }
+  }
+}

@@ -1,0 +1,125 @@
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102820">
+  <title>Gestão da Carteira</title>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script type="module" src="./app.js?v=2"></script>
+</head>
+<body>
+  <template id="brand">
+    <span class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <path d="M3 17h4V9H3zm7 0h4V5h-4zm7 0h4V2h-4zM2 21h20"></path>
+      </svg>
+    </span>
+    <span>Gestão da Carteira<small>Planejamento operacional</small></span>
+  </template>
+
+  <p id="startup" class="startup" role="status">Carregando…</p>
+
+  <section id="access" class="access" hidden>
+    <div class="access-side">
+      <div class="brand"></div>
+      <h1>Gestão da carteira de ordens</h1>
+    </div>
+
+    <div class="access-content">
+
+      <!-- LOGIN -->
+      <form id="login" hidden>
+        <h2>Acesse sua conta</h2>
+        <p>Entre com a chave fornecida pelo administrador.</p>
+
+        <label for="login-key">Chave</label>
+        <input id="login-key" name="key" autocomplete="username"
+               maxlength="40" required>
+
+        <label for="login-password">Senha</label>
+        <input id="login-password" name="password" type="password"
+               autocomplete="current-password" maxlength="128" required>
+
+        <button class="primary" type="submit">Entrar</button>
+        <p class="form-error" role="alert"></p>
+
+        <button id="open-register" class="quiet" type="button">
+          Criar acesso
+        </button>
+      </form>
+
+      <!-- CADASTRO -->
+      <form id="register" hidden>
+        <h2>Crie sua conta</h2>
+        <p>Informe sua chave autorizada e escolha sua senha.</p>
+
+        <label for="register-key">Chave</label>
+        <input id="register-key" name="key"
+               autocomplete="username" maxlength="40" required>
+
+        <label for="register-password">Senha</label>
+        <input id="register-password" name="password" type="password"
+               autocomplete="new-password" minlength="8"
+               maxlength="128" required>
+
+        <label for="register-confirmation">Confirme sua senha</label>
+        <input id="register-confirmation" name="confirmation" type="password"
+               autocomplete="new-password" minlength="8"
+               maxlength="128" required>
+
+        <button class="primary" type="submit">Criar minha conta</button>
+        <p class="form-error" role="alert"></p>
+
+        <button id="back-login" class="quiet" type="button">
+          Voltar ao login
+        </button>
+      </form>
+
+      <!-- ALTERAÇÃO DE SENHA -->
+      <form id="change" hidden>
+        <h2>Crie sua nova senha</h2>
+        <p>Use pelo menos 8 caracteres para concluir o primeiro acesso.</p>
+
+        <label for="new-password">Nova senha</label>
+        <input id="new-password" name="password" type="password"
+               autocomplete="new-password" minlength="8" maxlength="128" required>
+
+        <label for="confirmation">Confirme a nova senha</label>
+        <input id="confirmation" name="confirmation" type="password"
+               autocomplete="new-password" minlength="8" maxlength="128" required>
+
+        <button class="primary" type="submit">Salvar e entrar</button>
+        <p class="form-error" role="alert"></p>
+        <button class="quiet logout" type="button">Voltar ao login</button>
+      </form>
+
+    </div>
+  </section>
+
+  <div id="app" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="brand"></div>
+      <nav id="menu" aria-label="Menu principal"></nav>
+
+      <div class="account">
+        <div>
+          <strong id="user-key"></strong>
+          <small id="user-role"></small>
+        </div>
+        <button class="quiet logout" type="button">Sair</button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="top">
+        <span>Carteira / <strong id="breadcrumb"></strong></span>
+        <time id="today"></time>
+      </header>
+
+      <div id="page" class="page"></div>
+    </main>
+  </div>
+</body>
+</html>

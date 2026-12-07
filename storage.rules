@@ -1,0 +1,15 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /carteira-planilhas/{version}/{file} {
+      allow read: if request.auth != null
+        && request.auth.token.carteira == true;
+
+      allow create: if request.auth != null
+        && request.auth.token.carteira == true
+        && request.auth.token.carteiraAdmin == true
+        && request.resource.size <= 20 * 1024 * 1024;
+    }
+  }
+}
