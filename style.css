@@ -335,7 +335,7 @@ summary { cursor: pointer; }
 }
 .program-panel { min-width: 0; }
 
-.program-tools, .program-filters, .program-actions, .program-pagination {
+.program-tools, .program-filters, .program-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -426,7 +426,6 @@ summary { cursor: pointer; }
 .program-task-actions form { width: 100%; margin-top: 6px; }
 .program-task-actions label { margin: 6px 0; font-size: .78rem; }
 .program-task-actions textarea { resize: vertical; }
-.program-pagination { align-items: center; justify-content: flex-end; margin-top: 12px; }
 @media (min-width: 741px) {
   #app:has(.program-panel) {
     grid-template-columns: 226px minmax(0, 1fr);

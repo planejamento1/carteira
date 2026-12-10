@@ -25,8 +25,6 @@ const taskColumns = [
   'StatUsuárOper.',
 ];
 
-const perPage = 35;
-
 function renderBreakdown(root, total, values) {
   const chart = root.querySelector('[data-ratio]');
   chart.replaceChildren();
@@ -267,11 +265,6 @@ export function mountApropriacoesSemanais(page) {
         </table>
       </div>
 
-      <div class="program-pagination" hidden>
-        <button type="button" class="program-button" data-previous>Anterior</button>
-        <span data-pages></span>
-        <button type="button" class="program-button" data-next>Próxima</button>
-      </div>
     </section>
   `);
 
@@ -283,13 +276,9 @@ export function mountApropriacoesSemanais(page) {
   const report = find('[data-weekly-total]');
   const messageBox = find('[data-weekly-message]');
   const table = find('.program-scroll');
-  const pagination = find('.program-pagination');
-  const previous = find('[data-previous]');
-  const next = find('[data-next]');
 
   let rows;
   let message = 'Consultando atual.xlsx…';
-  let pageNumber = 0;
 
   option(group, '', 'Todas as gerências');
   for (const name of groups) option(group, name);
@@ -330,7 +319,6 @@ export function mountApropriacoesSemanais(page) {
       renderWeeklyTotal(report, null, message);
       messageBox.textContent = '';
       table.hidden = true;
-      pagination.hidden = true;
       return;
     }
 
@@ -346,32 +334,21 @@ export function mountApropriacoesSemanais(page) {
     renderWeeklyTotal(report, filtered);
 
     const confirmed = filtered.filter(row => isProgramTaskConfirmed(row, row.decision));
-    const pages = Math.max(1, Math.ceil(confirmed.length / perPage));
 
-    pageNumber = Math.min(pageNumber, pages - 1);
     messageBox.textContent = confirmed.length
       ? ''
       : 'Nenhuma tarefa confirmada nos filtros selecionados.';
 
     table.hidden = !confirmed.length;
-    pagination.hidden = pages < 2;
-    find('[data-pages]').textContent = `Página ${pageNumber + 1} de ${pages}`;
-    previous.disabled = pageNumber === 0;
-    next.disabled = pageNumber + 1 >= pages;
 
-    const start = pageNumber * perPage;
-
-    find('tbody').replaceChildren(
-      ...confirmed.slice(start, start + perPage).map(rowElement),
-    );
+    const fragment = document.createDocumentFragment();
+    for (const row of confirmed) fragment.append(rowElement(row));
+    find('tbody').replaceChildren(fragment);
   }
 
   for (const select of [group, area, center]) {
-    select.addEventListener('change', () => { pageNumber = 0; update(); });
+    select.addEventListener('change', update);
   }
-
-  previous.addEventListener('click', () => { pageNumber--; update(); });
-  next.addEventListener('click', () => { pageNumber++; update(); });
 
   return watchAppropriation((loadedRows, status) => {
     rows = loadedRows;

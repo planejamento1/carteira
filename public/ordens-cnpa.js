@@ -7,7 +7,6 @@ const home = '#ordens-cnpa';
 const regions = new Map([['te-ut', 'TE/UT'], ['cq-hi', 'CQ/HI'], ['de-ccf', 'DE/CCF']]);
 const divisions = ['PURG', 'VAZA', 'TE', 'UT', 'ZR'];
 const columns = ['Situação', 'Operação', 'Suboperação', 'CT', 'Texto breve', 'Confirmação', 'Status sistema'];
-const perPage = 25;
 const numeric = new Intl.NumberFormat('pt-BR');
 const taskCache = new WeakMap();
 
@@ -158,11 +157,6 @@ export function mountOrdensCnpa(page, store) {
         <h2 id="cnpa-selection" tabindex="-1"></h2>
         <p data-cnpa-tasks role="status"></p>
         <div data-cnpa-orders></div>
-        <div class="program-pagination" hidden>
-          <button type="button" class="program-button" data-previous>Anterior</button>
-          <span data-pages></span>
-          <button type="button" class="program-button" data-next>Próxima</button>
-        </div>
       </section>
     </section>
   `);
@@ -178,7 +172,6 @@ export function mountOrdensCnpa(page, store) {
   const downloadStatus = find('[data-cnpa-excel-status]');
   const expanded = new Set();
   let selected = region ? 0 : null;
-  let pageNumber = 0;
   let source;
   let workbookVersion;
   let taskRequest;
@@ -318,18 +311,12 @@ export function mountOrdensCnpa(page, store) {
     find('[data-cnpa-tasks]').textContent = detail?.message || (!detail && (orders.length || usingPending)
       ? 'Carregando tarefas…' : orders.length ? '' : 'Nenhuma ordem nestes filtros.');
 
-    const pages = Math.max(1, Math.ceil(orders.length / perPage));
-    pageNumber = Math.min(pageNumber, pages - 1);
-    const start = pageNumber * perPage;
-    list.replaceChildren(...orders.slice(start, start + perPage).map(renderOrder));
-    find('.program-pagination').hidden = pages < 2;
-    find('[data-pages]').textContent = `Página ${pageNumber + 1} de ${pages}`;
-    find('[data-previous]').disabled = pageNumber === 0;
-    find('[data-next]').disabled = pageNumber + 1 >= pages;
+    const fragment = document.createDocumentFragment();
+    for (const order of orders) fragment.append(renderOrder(order));
+    list.replaceChildren(fragment);
   }
 
   function resetList() {
-    pageNumber = 0;
     expanded.clear();
     update();
   }
@@ -368,8 +355,6 @@ export function mountOrdensCnpa(page, store) {
       download.disabled = exportRows.length === 0;
     }
   });
-  find('[data-previous]').addEventListener('click', () => { pageNumber--; update(); });
-  find('[data-next]').addEventListener('click', () => { pageNumber++; update(); });
   update();
 
   return {

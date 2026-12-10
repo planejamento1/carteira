@@ -8,7 +8,6 @@ const columns = [
 ];
 
 const groups = ['DE/CCF', 'CQ/HI', 'TE/UT', 'COMPARTILHADOS'];
-const perPage = 35;
 
 export function hasStatus(value, status) {
   return (value.toUpperCase().match(/[A-Z0-9]+/g) ?? []).includes(status);
@@ -144,11 +143,6 @@ export function mountCarteiraOrdens(page, store) {
         </table>
       </div>
 
-      <div class="program-pagination" hidden>
-        <button type="button" class="program-button" data-previous>Anterior</button>
-        <span data-pages></span>
-        <button type="button" class="program-button" data-next>Próxima</button>
-      </div>
     </section>
   `);
 
@@ -157,7 +151,6 @@ export function mountCarteiraOrdens(page, store) {
   const group = find('[data-group]');
   const area = find('[data-area]');
 
-  let pageNumber = 0;
   let previousRows;
   let toPlan = [];
 
@@ -171,7 +164,6 @@ export function mountCarteiraOrdens(page, store) {
     const { rows, message } = store.portfolio();
 
     find('.program-scroll').hidden = true;
-    find('.program-pagination').hidden = true;
 
     if (!rows) {
       find('[data-orders-status]').textContent = message;
@@ -209,12 +201,8 @@ export function mountCarteiraOrdens(page, store) {
       ? `${filtered.length} ${filtered.length === 1 ? 'ordem' : 'ordens'} para planejar`
       : 'Nenhuma ordem para planejar nos filtros selecionados.';
 
-    const pages = Math.max(1, Math.ceil(filtered.length / perPage));
-    pageNumber = Math.min(pageNumber, pages - 1);
-
-    const visible = filtered.slice(pageNumber * perPage, (pageNumber + 1) * perPage);
-
-    find('tbody').replaceChildren(...visible.map(row => {
+    const fragment = document.createDocumentFragment();
+    for (const row of filtered) {
       const tr = document.createElement('tr');
 
       row.values.forEach((value, index) => {
@@ -229,22 +217,16 @@ export function mountCarteiraOrdens(page, store) {
         }
       });
 
-      return tr;
-    }));
+      fragment.append(tr);
+    }
+    find('tbody').replaceChildren(fragment);
 
     find('.program-scroll').hidden = !filtered.length;
-    find('.program-pagination').hidden = pages < 2;
-    find('[data-pages]').textContent = `Página ${pageNumber + 1} de ${pages}`;
-    find('[data-previous]').disabled = pageNumber === 0;
-    find('[data-next]').disabled = pageNumber + 1 >= pages;
   }
 
   for (const select of [group, area]) {
-    select.addEventListener('change', () => { pageNumber = 0; update(); });
+    select.addEventListener('change', update);
   }
-
-  find('[data-previous]').addEventListener('click', () => { pageNumber--; update(); });
-  find('[data-next]').addEventListener('click', () => { pageNumber++; update(); });
 
   update();
   return update;

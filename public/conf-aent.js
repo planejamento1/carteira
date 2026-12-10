@@ -245,11 +245,6 @@ export function mountConfAent(page, store) {
         </table>
       </div>
 
-      <div class="program-pagination" hidden>
-        <button type="button" class="program-button" data-previous>Anterior</button>
-        <span data-pages></span>
-        <button type="button" class="program-button" data-next>Próxima</button>
-      </div>
     </section>
   `);
 
@@ -263,9 +258,7 @@ export function mountConfAent(page, store) {
   const modeButtons = root.querySelectorAll('[data-list]');
   const drafts = new Map();
   const saving = new Set();
-  const perPage = 35;
 
-  let pageNumber = 0;
   let mode = 'pending';
   let exportRows = [];
   let exporting = false;
@@ -443,7 +436,6 @@ export function mountConfAent(page, store) {
     find('[data-reason-filter]').hidden = marked;
     find('.program-scroll').hidden = !rows;
     find('.conf-summary').hidden = !rows || marked;
-    find('.program-pagination').hidden = true;
 
     if (!rows) {
       exportRows = [];
@@ -492,25 +484,17 @@ export function mountConfAent(page, store) {
       );
     }
 
-    const pages = Math.max(1, Math.ceil(filtered.length / perPage));
-    pageNumber = Math.min(pageNumber, pages - 1);
-
-    find('tbody').replaceChildren(
-      ...filtered.slice(pageNumber * perPage, (pageNumber + 1) * perPage).map(renderRow),
-    );
+    const fragment = document.createDocumentFragment();
+    for (const row of filtered) fragment.append(renderRow(row));
+    find('tbody').replaceChildren(fragment);
 
     find('table').classList.toggle('conf-show-status', showStatus.checked);
     find('.program-scroll').hidden = !filtered.length;
-    find('.program-pagination').hidden = pages < 2;
-    find('[data-pages]').textContent = `Página ${pageNumber + 1} de ${pages}`;
-    find('[data-previous]').disabled = pageNumber === 0;
-    find('[data-next]').disabled = pageNumber + 1 === pages;
   }
 
   for (const button of modeButtons) {
     button.addEventListener('click', () => {
       mode = button.dataset.list;
-      pageNumber = 0;
       area.value = '';
       find('[data-notice]').textContent = '';
 
@@ -525,15 +509,12 @@ export function mountConfAent(page, store) {
   }
 
   for (const select of [group, area, filter]) {
-    select.addEventListener('change', () => { pageNumber = 0; update(); });
+    select.addEventListener('change', update);
   }
 
   showStatus.addEventListener('change', () => {
     find('table').classList.toggle('conf-show-status', showStatus.checked);
   });
-
-  find('[data-previous]').addEventListener('click', () => { pageNumber--; update(); });
-  find('[data-next]').addEventListener('click', () => { pageNumber++; update(); });
 
   update();
   return update;
