@@ -633,7 +633,6 @@ summary { cursor: pointer; }
 .leveling-capacity-card dl { margin: 6px 0 0; }
 .leveling-capacity-card dl > div { display: flex; justify-content: space-between; gap: 8px; }
 .leveling-capacity-card dd { margin: 0; font-weight: 700; }
-.leveling-capacity-card [data-excess]:empty { display: none; }
 
 .leveling-legend { margin: 12px 0; font-size: .82rem; }
 .leveling-legend span {
@@ -692,8 +691,9 @@ summary { cursor: pointer; }
 .leveling-ct-picker .leveling-centers { max-height: 158px; overflow: auto; }
 
 .leveling-legend { margin-bottom: 8px; }
-.leveling-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 8px; }
-.leveling-tabs .primary { margin: 0; padding: 8px 10px; }
+.program-filters .program-ct-picker { flex: 0 1 245px; }
+.leveling-toolbar [data-leveling-export] { margin: 0; }
+[data-leveling-export-status]:empty { display: none; }
 
 .leveling-order-box {
   margin-top: 8px;

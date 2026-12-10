@@ -39,7 +39,7 @@ function entryDate(xlsx, raw, displayed, date1904) {
   return `${day}/${month}/${date.y}`;
 }
 
-export async function readOpenOrders(source) {
+export async function readOpenOrders(source, { includeClosed = false } = {}) {
   const { xlsx, workbook } = await readSharedWorkbook(source, 'ordens');
 
   for (const sheetName of workbook.SheetNames) {
@@ -86,6 +86,7 @@ export async function readOpenOrders(source) {
       }
 
       existing.closed ||= closed;
+      if (!existing.values[4] && values[4]) existing.values[4] = values[4];
       if (!existing.values[5] && values[5]) existing.values[5] = values[5];
 
       for (const index of [6, 7]) {
@@ -97,7 +98,7 @@ export async function readOpenOrders(source) {
       if (!existing.values[11] && values[11]) existing.values[11] = values[11];
     }
 
-    return [...orders.values()].filter(order => !order.closed);
+    return [...orders.values()].filter(order => includeClosed || !order.closed);
   }
 
   throw new Error(

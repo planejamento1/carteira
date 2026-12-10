@@ -34,7 +34,6 @@ const headers = columns.map(normalize);
 const tagHeaders = new Set(
   ['TAG', 'TAG Equipamento', 'TAG do Equipamento', 'Identificação TAG'].map(normalize),
 );
-const perPage = 35;
 const emptyDecision = { confirmada: false, motivo: '', justificativa: '', revisao: 0 };
 let excelModule;
 
@@ -235,7 +234,10 @@ export function mountProgramacao(root) {
           </label>
           <label>Gerência<select data-management></select></label>
           <label>Área<select data-area></select></label>
-          <label>CT<select data-center aria-label="CT"></select></label>
+          <details class="leveling-ct-picker program-ct-picker">
+            <summary data-center-summary>Centros de trabalho · Todos</summary>
+            <div class="leveling-centers" data-center></div>
+          </details>
         </div>
 
         <div class="program-actions">
@@ -259,12 +261,6 @@ export function mountProgramacao(root) {
           <tbody></tbody>
         </table>
       </div>
-
-      <div class="program-pagination" hidden>
-        <button type="button" class="program-button" data-page="previous">Anterior</button>
-        <span data-page-info></span>
-        <button type="button" class="program-button" data-page="next">Próxima</button>
-      </div>
     </section>
   `);
 
@@ -274,15 +270,13 @@ export function mountProgramacao(root) {
   const management = find('[data-management]');
   const areaSelect = find('[data-area]');
   const center = find('[data-center]');
+  const selectedCenters = new Set();
   const searchInput = find('[data-search]');
   const tbody = find('tbody');
   const tools = find('.program-tools');
   const scroll = find('.program-scroll');
-  const pagination = find('.program-pagination');
   const downloadConfirmed = find('[data-export="confirmed"]');
   const downloadJustified = find('[data-export="justified"]');
-  const previous = find('[data-page="previous"]');
-  const next = find('[data-page="next"]');
 
   const drafts = new Map();
   const saving = new Set();
@@ -292,7 +286,6 @@ export function mountProgramacao(root) {
   let unsubscribe;
   let version;
   let request = 0;
-  let page = 0;
   let disposed = false;
   let onlineDecisionsError = false;
 
@@ -306,7 +299,6 @@ export function mountProgramacao(root) {
     const tokens = searchText(searchInput.value).split(/\s+/).filter(Boolean);
     const group = management.value;
     const area = areaSelect.value;
-    const workCenter = center.value;
 
     return program?.rows.filter(row => {
       const matchesGroup = !group
@@ -314,7 +306,7 @@ export function mountProgramacao(root) {
 
       return matchesGroup
         && (!area || row.area.key === area)
-        && (!workCenter || row.values[5] === workCenter)
+        && (!selectedCenters.size || selectedCenters.has(row.values[5]))
         && tokens.every(token => row.search.some(value => value.includes(token)));
     }) ?? [];
   }
@@ -381,16 +373,11 @@ export function mountProgramacao(root) {
 
   function renderRows() {
     const rows = updateSummary();
-    const pages = Math.max(1, Math.ceil(rows.length / perPage));
 
-    page = Math.min(page, pages - 1);
     scroll.hidden = !rows.length;
-    pagination.hidden = pages < 2;
-    find('[data-page-info]').textContent = `Página ${page + 1} de ${pages}`;
-    previous.disabled = page === 0;
-    next.disabled = page + 1 >= pages;
 
-    tbody.replaceChildren(...rows.slice(page * perPage, (page + 1) * perPage).map(task => {
+    const fragment = document.createDocumentFragment();
+    for (const task of rows) {
       const row = document.createElement('tr');
       row.dataset.task = task.id;
 
@@ -463,8 +450,9 @@ export function mountProgramacao(root) {
         save(task.id, { ...current(task.id), confirmada: false, motivo, justificativa }, true);
       });
 
-      return row;
-    }));
+      fragment.append(row);
+    }
+    tbody.replaceChildren(fragment);
 
     syncVisible();
   }
@@ -560,12 +548,42 @@ export function mountProgramacao(root) {
     program.xlsx.writeFile(book, `programacao-${name.toLowerCase()}.xlsx`);
   }
 
-  management.addEventListener('change', () => { page = 0; renderRows(); });
-  areaSelect.addEventListener('change', () => { page = 0; renderRows(); });
-  center.addEventListener('change', () => { page = 0; renderRows(); });
-  searchInput.addEventListener('input', () => { page = 0; renderRows(); });
-  previous.addEventListener('click', () => { page--; renderRows(); });
-  next.addEventListener('click', () => { page++; renderRows(); });
+  function renderCenters(rows) {
+    const codes = new Set(rows.map(row => row.values[5]).filter(Boolean));
+    for (const code of selectedCenters) {
+      if (!codes.has(code)) selectedCenters.delete(code);
+    }
+
+    center.replaceChildren(...[...codes].sort((a, b) =>
+      a.localeCompare(b, 'pt-BR', { numeric: true }),
+    ).map(code => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = selectedCenters.has(code);
+      input.addEventListener('change', () => {
+        if (input.checked) selectedCenters.add(code);
+        else selectedCenters.delete(code);
+        updateCenterSummary();
+        renderRows();
+      });
+      label.append(input, code);
+      return label;
+    }));
+
+    updateCenterSummary();
+  }
+
+  function updateCenterSummary() {
+    const count = selectedCenters.size;
+    find('[data-center-summary]').textContent = count
+      ? `Centros de trabalho · ${count} selecionado${count === 1 ? '' : 's'}`
+      : 'Centros de trabalho · Todos';
+  }
+
+  management.addEventListener('change', renderRows);
+  areaSelect.addEventListener('change', renderRows);
+  searchInput.addEventListener('input', renderRows);
   downloadConfirmed.addEventListener('click', () => exportRows('confirmed'));
   downloadJustified.addEventListener('click', () => exportRows('justified'));
 
@@ -598,7 +616,6 @@ export function mountProgramacao(root) {
       saving.clear();
       tools.hidden = true;
       scroll.hidden = true;
-      pagination.hidden = true;
       tbody.replaceChildren();
       note.textContent = '';
       status.textContent = 'Lendo a planilha atual…';
@@ -608,15 +625,11 @@ export function mountProgramacao(root) {
         if (disposed || requestId !== request) return;
 
         program = loaded;
-        page = 0;
 
         const previousArea = areaSelect.value;
-        const previousCenter = center.value;
 
         areaSelect.replaceChildren();
-        center.replaceChildren();
         option(areaSelect, 'Todas as áreas', '');
-        option(center, 'Todos os CTs', '');
 
         const available = new Map(program.rows.map(row => [row.area.key, row.area]));
 
@@ -626,14 +639,8 @@ export function mountProgramacao(root) {
           if (area.key) option(areaSelect, area.title, area.key);
         }
 
-        const centers = [...new Set(program.rows.map(row => row.values[5]).filter(Boolean))];
-
-        for (const code of centers.sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))) {
-          option(center, code, code);
-        }
-
         if (available.has(previousArea)) areaSelect.value = previousArea;
-        if (centers.includes(previousCenter)) center.value = previousCenter;
+        renderCenters(program.rows);
 
         tools.hidden = false;
         renderRows();

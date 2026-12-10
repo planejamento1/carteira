@@ -1,10 +1,10 @@
+import { readOpenOrders } from './carteira-ordens.js';
 import { createNivelamentoPreferences } from './nivelamento-preferencias.js';
 import { getArea, normalize, readSharedWorkbook } from './programacao.js';
 
 const numeric = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 const orderSort = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true });
-const perPage = 15;
 
 const supportCenters = new Set([
   'MANDTU', 'SOLDADOR', 'CALDHC', 'FUNILEIR', 'OPMAQ', 'CAMIMUNC', 'EMPILHAD',
@@ -63,13 +63,13 @@ async function readRows(source, name, width, orderColumn, confirmationColumn) {
 
     if (heading < 0) continue;
 
-    return grid.slice(heading + 1).map((row, index) => ({
+    return { xlsx, rows: grid.slice(heading + 1).map((row, index) => ({
       values: Array.from({ length: width }, (_, column) => String(row[column] ?? '').trim()),
       raw: column => sheet[xlsx.utils.encode_cell({
         r: range.s.r + heading + 1 + index,
         c: column,
       })]?.v,
-    }));
+    })) };
   }
 
   throw new Error(`Confira as colunas Ordem e Confirmação de ${name}.xlsx.`);
@@ -102,7 +102,7 @@ function readHours(displayed, raw) {
 
 async function readNivelamento(source) {
   const diary = resolveDiary(source);
-  const [dailyRows, openRows, confirmedRows] = await Promise.all([
+  const [{ xlsx, rows: dailyRows }, { rows: openRows }, { rows: confirmedRows }] = await Promise.all([
     readRows(source, diary, 9, 1, 0),
     readRows(source, 'tarefasaber', 17, 1, 12),
     readRows(source, 'tarefasconf', 17, 1, 12),
@@ -111,6 +111,7 @@ async function readNivelamento(source) {
   const centers = new Set();
   const workload = new Map();
   const orders = new Map();
+  const levelingTasks = [];
   let invalid = 0;
 
   function addCenter(value) {
@@ -130,6 +131,11 @@ async function readNivelamento(source) {
     }
 
     const hours = readHours(values[7], raw(7));
+    levelingTasks.push({
+      order, number: values[1], confirmation: values[0], center,
+      area: getArea(values[3]), operation: values[4], sub: values[5],
+      text: values[6], hours,
+    });
     if (!center || hours === null) {
       invalid++;
       continue;
@@ -209,7 +215,7 @@ async function readNivelamento(source) {
     ),
   }));
 
-  return { grouped, centers: [...centers].sort(orderSort), workload, invalid };
+  return { xlsx, grouped, centers: [...centers].sort(orderSort), levelingTasks, workload, invalid };
 }
 
 const columns = [
@@ -236,6 +242,7 @@ export function mountNivelamento(page, userKey) {
           <div class="leveling-centers"></div>
           <p data-no-centers hidden>Nenhum CT encontrado.</p>
         </details>
+        <button type="button" class="primary" data-leveling-export>Baixar planilha</button>
       </div>
 
       <details class="leveling-capacity" hidden>
@@ -254,19 +261,9 @@ export function mountNivelamento(page, userKey) {
         ).join('')}
       </div>
 
-      <div class="leveling-tabs" role="group" aria-label="Listas de nivelamento" hidden>
-        <button type="button" class="primary" data-leveling-tab="orders" aria-pressed="true">Ordens</button>
-        <button type="button" class="program-button" data-leveling-tab="support" aria-pressed="false">Apoios nivelando</button>
-      </div>
-
+      <p data-leveling-export-status role="status"></p>
       <p data-leveling-results role="status"></p>
       <div data-leveling-orders></div>
-
-      <div class="program-pagination" hidden>
-        <button type="button" class="program-button" data-previous>Anterior</button>
-        <span data-pages></span>
-        <button type="button" class="program-button" data-next>Próxima</button>
-      </div>
     </section>
   `);
 
@@ -275,14 +272,15 @@ export function mountNivelamento(page, userKey) {
   const hoursInput = find('[data-weekly-hours]');
   const areaSelect = find('[data-leveling-area]');
   const centerSearch = find('[data-center-search]');
-  const tabs = Array.from(root.querySelectorAll('[data-leveling-tab]'));
+  const exportButton = find('[data-leveling-export]');
+  const exportStatus = find('[data-leveling-export-status]');
   const expanded = new Set();
-  let activeTab = 'orders';
   let data;
   let version;
   let generation = 0;
   let disposed = false;
-  let currentPage = 0;
+  let loadedSource;
+  let exporting = false;
 
   const settings = createNivelamentoPreferences(userKey, () => {
     hoursInput.value = settings.hours ?? '';
@@ -321,7 +319,7 @@ export function mountNivelamento(page, userKey) {
     card.querySelector('[data-planned]').textContent = hoursText(used);
     card.querySelector('[data-available]').textContent = hoursText(available);
     card.querySelector('[data-missing]').textContent = hoursText(missing);
-    card.querySelector('[data-excess]').textContent = excess ? `Excedente de ${hoursText(excess)}` : '';
+    card.querySelector('[data-excess]').textContent = hoursText(available === null ? null : excess);
   }
 
   function renderCapacity() {
@@ -345,8 +343,8 @@ export function mountNivelamento(page, userKey) {
           <div><dt>Nivelado</dt><dd data-planned></dd></div>
           <div><dt>Capacidade</dt><dd data-available></dd></div>
           <div><dt>Faltam</dt><dd data-missing></dd></div>
+          <div><dt>Horas excedentes</dt><dd data-excess></dd></div>
         </dl>
-        <p data-excess></p>
       `;
 
       card.querySelector('h3').textContent = center;
@@ -398,7 +396,6 @@ export function mountNivelamento(page, userKey) {
         settings.save('centros');
         updateCenterSummary();
         renderCapacity();
-        currentPage = 0;
         renderOrders();
       });
 
@@ -464,14 +461,17 @@ export function mountNivelamento(page, userKey) {
         </table>
       </div>`;
 
-    details.querySelector('summary strong').textContent = `Ordem ${order.number}`;
+    details.querySelector('summary strong').textContent =
+      `Ordem ${order.number}${order.support ? ' · Apoio nivelando' : ''}`;
     details.querySelector('summary span').textContent =
       `${order.tasks.length} ${order.tasks.length === 1 ? 'tarefa' : 'tarefas'}`;
     details.querySelector('.program-scroll').setAttribute('aria-label', `Tarefas da ordem ${order.number}`);
 
     function fillTasks() {
       const rows = details.querySelector('tbody');
-      if (!rows.children.length) rows.replaceChildren(...order.tasks.map(taskRow));
+      if (!rows.children.length) {
+        for (const task of order.tasks) rows.append(taskRow(task));
+      }
     }
 
     details.open = expanded.has(order.id);
@@ -500,53 +500,81 @@ export function mountNivelamento(page, userKey) {
       ),
     );
 
-    const support = matching.filter(order => order.support);
-    const regular = matching.filter(order => !order.support);
-    const orders = activeTab === 'support' ? support : regular;
+    const fragment = document.createDocumentFragment();
+    for (const order of matching) fragment.append(orderBox(order));
+    find('[data-leveling-orders]').replaceChildren(fragment);
 
-    for (const button of tabs) {
-      const isSupport = button.dataset.levelingTab === 'support';
-      const active = button.dataset.levelingTab === activeTab;
-      const label = isSupport ? 'Apoios nivelando' : 'Ordens';
-      button.textContent = `${label} (${isSupport ? support.length : regular.length})`;
-      button.className = active ? 'primary' : 'program-button';
-      button.setAttribute('aria-pressed', String(active));
-    }
-
-    const pages = Math.max(1, Math.ceil(orders.length / perPage));
-    currentPage = Math.min(currentPage, pages - 1);
-    const start = currentPage * perPage;
-
-    find('[data-leveling-orders]').replaceChildren(...orders.slice(start, start + perPage).map(orderBox));
-
-    find('[data-leveling-results]').textContent = orders.length
-      ? `${orders.length} ${orders.length === 1 ? 'ordem' : 'ordens'} nos filtros selecionados.`
+    find('[data-leveling-results]').textContent = matching.length
+      ? `${matching.length} ${matching.length === 1 ? 'ordem' : 'ordens'} nos filtros selecionados.`
       : 'Nenhuma ordem nos filtros selecionados.';
 
-    find('.program-pagination').hidden = pages < 2;
-    find('[data-pages]').textContent = `Página ${currentPage + 1} de ${pages}`;
-    find('[data-previous]').disabled = currentPage === 0;
-    find('[data-next]').disabled = currentPage + 1 >= pages;
+    exportButton.disabled = exporting || !filteredLevelingTasks().length;
   }
+
+  function filteredLevelingTasks() {
+    const centers = new Set(selectedCenters());
+    const area = areaSelect.value;
+    return data.levelingTasks.filter(task =>
+      task.center && (!centers.size || centers.has(task.center))
+        && (!area || task.area.key === area),
+    );
+  }
+
+  exportButton.addEventListener('click', async () => {
+    const tasks = filteredLevelingTasks();
+    if (exporting || !tasks.length) return;
+
+    const request = generation;
+    const { xlsx } = data;
+    exporting = true;
+    exportButton.disabled = true;
+    exportStatus.textContent = 'Preparando a planilha…';
+
+    try {
+      const orders = await readOpenOrders(loadedSource, { includeClosed: true });
+      if (disposed || request !== generation) return;
+
+      const texts = new Map(orders.map(({ values }) => [key(values[3]), values[4]]));
+      const numbers = new Map(tasks.map(task => [task.order, task.number]));
+      const orderRows = [...numbers].sort((a, b) => orderSort(a[1], b[1]));
+      const book = xlsx.utils.book_new();
+
+      xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
+        ['Ordem', 'Texto breve da ordem'],
+        ...orderRows.map(([id, number]) => [number, texts.get(id) ?? '']),
+      ]), 'Ordens');
+      xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
+        ['Ordem', 'Confirmação', 'Área', 'Centro de trabalho', 'Operação', 'Suboperação',
+          'Texto breve da tarefa', 'Trabalho no diário (h)'],
+        ...tasks.map(task => [
+          task.number, task.confirmation, task.area.title, task.center, task.operation,
+          task.sub, task.text, task.hours,
+        ]),
+      ]), 'Tarefas');
+      xlsx.writeFile(book, 'nivelamento.xlsx');
+
+      const missing = orderRows.filter(([id]) => !texts.get(id)).length;
+      exportStatus.textContent = missing
+        ? `Planilha gerada. ${missing} ${missing === 1 ? 'ordem sem texto breve' : 'ordens sem texto breve'} em ordens.xlsx.`
+        : 'Planilha gerada.';
+    } catch (error) {
+      if (!disposed && request === generation) {
+        exportStatus.textContent = `Não foi possível gerar a planilha. ${error.message}`;
+      }
+    } finally {
+      if (!disposed && request === generation) {
+        exporting = false;
+        exportButton.disabled = !filteredLevelingTasks().length;
+      }
+    }
+  });
 
   areaSelect.addEventListener('change', () => {
     settings.area = areaSelect.value;
     settings.save('area');
-    currentPage = 0;
     renderOrders();
   });
   centerSearch.addEventListener('input', renderCenters);
-
-  for (const button of tabs) {
-    button.addEventListener('click', () => {
-      activeTab = button.dataset.levelingTab;
-      currentPage = 0;
-      renderOrders();
-    });
-  }
-
-  find('[data-previous]').addEventListener('click', () => { currentPage--; renderOrders(); });
-  find('[data-next]').addEventListener('click', () => { currentPage++; renderOrders(); });
 
   return {
     async sourceChanged(source, failed) {
@@ -556,14 +584,16 @@ export function mountNivelamento(page, userKey) {
       version = failed ? undefined : source.version;
       const request = ++generation;
       const status = find('[data-leveling-status]');
+      data = undefined;
+      loadedSource = undefined;
+      exporting = false;
+      exportStatus.textContent = '';
 
       find('.leveling-toolbar').hidden = true;
       find('.leveling-capacity').hidden = true;
       find('.leveling-legend').hidden = true;
-      find('.leveling-tabs').hidden = true;
       find('[data-leveling-results]').textContent = '';
       find('[data-leveling-orders]').replaceChildren();
-      find('.program-pagination').hidden = true;
 
       if (failed || !version) {
         status.textContent = failed
@@ -579,7 +609,7 @@ export function mountNivelamento(page, userKey) {
         if (disposed || request !== generation) return;
 
         data = loaded;
-        currentPage = 0;
+        loadedSource = source;
 
         const count = data.grouped.length;
         const warning = data.invalid ? ` · ${data.invalid} linhas com Sim têm CT ou trabalho inválido.` : '';
@@ -591,7 +621,6 @@ export function mountNivelamento(page, userKey) {
         find('.leveling-toolbar').hidden = false;
         find('.leveling-capacity').hidden = false;
         find('.leveling-legend').hidden = !count;
-        find('.leveling-tabs').hidden = !count;
         renderAreas();
         renderCenters();
         renderCapacity();
